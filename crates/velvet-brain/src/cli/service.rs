@@ -764,9 +764,22 @@ pub(super) async fn restart(kind: Option<Kind>) -> Result<Output> {
             let end = execute(&["schtasks", "/End", "/TN", SCHTASKS_NAME]).await;
             actions.push(end);
             wait_for_schtasks_stop().await;
-            let run = execute(&["schtasks", "/Run", "/TN", SCHTASKS_NAME]).await;
-            let ok = run.exit_code == Some(0);
-            actions.push(run);
+            // The task can report stopped while the old process still holds the port and the
+            // database, so the new one exits at once. `/Run` succeeds either way: look, and retry.
+            let mut ok = false;
+            for _ in 0..4 {
+                let run = execute(&["schtasks", "/Run", "/TN", SCHTASKS_NAME]).await;
+                let started = run.exit_code == Some(0);
+                actions.push(run);
+                if !started {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_secs(4)).await;
+                if query_schtasks().await.2 == Some(true) {
+                    ok = true;
+                    break;
+                }
+            }
             ok
         }
     };

@@ -13,6 +13,10 @@ jobs:
     timeout-minutes: 60
     env:
       VELVET_SKIP_PLUGINS: "1"
+      # A home build does not need the release profile's slow whole-program optimisation.
+      CARGO_PROFILE_RELEASE_LTO: "off"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
       - shell: bash
         run: git config --global core.autocrlf false
@@ -21,11 +25,14 @@ jobs:
         with:
           toolchain: "1.99"
           targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: windows-server
       - name: Build
         shell: bash
         run: |
           set -euo pipefail
-          cargo test --locked -p velvet-brain --lib -- keep_awake tizen
+          cargo test --locked -p velvet-brain --lib -- keep_awake tizen local:: cli::service
           cargo build --locked --release -p velvet-brain --bin velvet-brain --bin velvet-brainw
           mkdir -p out
           cp target/release/velvet-brain.exe target/release/velvet-brainw.exe LICENSE out/

@@ -28,6 +28,10 @@ static TECH: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)[ ._\[(](?:\d{3,4}p|web[ ._-]?(?:dl|rip)|blu[ ._-]?ray|bdrip|remux|hdtv|x26[45]|hevc|av1|hdr10|dv)\b").unwrap()
 });
 static GROUP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\[[^\]]+\]\s*").unwrap());
+// `www.example.com - Title`. The `www.` is required, so `M.A.S.H - Pilot` keeps its name.
+static SITE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^[\[({]?\s*www\.(?:[a-z0-9-]+\.)+[a-z]{2,24}\s*[\])}]?\s*[-_–—]\s*").unwrap()
+});
 
 pub struct Parsed {
     pub kind: MediaKind,
@@ -55,6 +59,7 @@ fn positive(raw: &str) -> Option<i64> {
 fn title(raw: &str) -> (String, Option<i64>) {
     let raw = TMDB.replace_all(raw, "");
     let raw = IMDB.replace_all(&raw, "");
+    let raw = SITE.replace(&raw, "");
     let raw = GROUP.replace(&raw, "");
     let boundary = [EPISODES.find(&raw), ABSOLUTE.find(&raw), TECH.find(&raw)]
         .into_iter()
@@ -299,4 +304,58 @@ pub fn apply_identity_fields(file: &mut LocalFile, found: &IdentityMatch) {
     file.imdb_id.clone_from(&found.imdb);
     file.work_id = found.work_id;
     file.match_state = i64::from(found.matched());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_leading_website_is_not_part_of_the_title() {
+        for (name, title, year) in [
+            (
+                "www.example.cymru - Euphoria (2026) Telugu WEB-DL - 4K SDR - 2160p HQ - HEVC - (DD+5.1 - 192Kbps & AAC 2.0) - 8GB - ESub.mkv",
+                "Euphoria",
+                Some(2026),
+            ),
+            (
+                "www.example.de - Night Harbor 2 (2026) TRUE WEB-DL - 1080p - AVC - [Tam + Tel + Hin] - 5.4GB.mkv",
+                "Night Harbor 2",
+                Some(2026),
+            ),
+            (
+                "www.1Example.tattoo - Night Harbor (2026) [Telugu - 1080p HQ HD AVC - x264 - AAC - 6.8GB - ESub].mkv",
+                "Night Harbor",
+                Some(2026),
+            ),
+            (
+                "[www.example.org] - Night.Harbor.2024.1080p.WEB-DL.mkv",
+                "Night Harbor",
+                Some(2024),
+            ),
+            // Not websites.
+            ("M.A.S.H - 1970.mkv", "M A S H", Some(1970)),
+            ("www (2021).mkv", "www", Some(2021)),
+            ("Night.Harbor.2024.1080p.mkv", "Night Harbor", Some(2024)),
+        ] {
+            let parsed = parse(Path::new(name), LocalLibraryKind::Movies);
+            assert_eq!(
+                (parsed.title.as_str(), parsed.year),
+                (title, year),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_website_before_an_episode_or_on_its_folder_is_dropped() {
+        for path in [
+            "www.example.org    -    Silo S03E01 Who Are You 2160p WEB-DL.mkv",
+            "www.example.org    -    Silo S03E01 Who Are You 2160p WEB-DL/Silo.S03E01.2160p.mkv",
+        ] {
+            let parsed = parse(Path::new(path), LocalLibraryKind::Series);
+            assert_eq!(parsed.title, "Silo", "{path}");
+            assert_eq!((parsed.units[0].season, parsed.units[0].episode), (3, 1));
+        }
+    }
 }
