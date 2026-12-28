@@ -334,7 +334,7 @@ mod tests {
                 Some(2024),
             ),
             // Not websites.
-            ("M.A.S.H - 1970.mkv", "M A S H", Some(1970)),
+            ("M.A.S.H - Pilot (1970).mkv", "M A S H - Pilot", Some(1970)),
             ("www (2021).mkv", "www", Some(2021)),
             ("Night.Harbor.2024.1080p.mkv", "Night Harbor", Some(2024)),
         ] {
