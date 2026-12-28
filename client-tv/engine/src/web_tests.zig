@@ -125,7 +125,9 @@ test "the Tizen flag keeps webOS behaviour and never claims to be the official o
     defer core.deinit();
     try t.expect(core.state.platform_webos and core.state.platform_tizen);
     core.state.settings_tab = .system;
-    core.state.screen_mode = .settings;
+    core.state.section = .settings;
+    core.dirty_mask = ~@as(u32, 0);
+    _ = core.tick(0.016);
     const settings = payload(core.snapshot(bit(.settings)));
     try t.expect(std.mem.find(u8, settings, "About Reelroom") != null);
     try t.expect(std.mem.find(u8, settings, "About Velvet") == null);
@@ -494,6 +496,8 @@ test "D3-06 + D3-07: snapshot uses chaptersUsable/videoZoomable, canonical dye/s
     // 3) Settings default_felt & sub_color emit canonical SWATCH_BOOK sheen & SubtitleColor hexes.
     core.setPlaybackClock(0, 0.0, 0.0);
     core.state.section = .settings;
+    core.dirty_mask = ~@as(u32, 0);
+    _ = core.tick(0.016);
     core.state.settings_tab = .system;
     core.state.settings_idx = 0; // default_felt
     core.dirty_mask = abi.ALL_REGIONS;
