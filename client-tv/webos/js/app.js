@@ -5012,7 +5012,12 @@
       } else {
         if (NavSounds && NavSounds.resume) NavSounds.resume();
         if (state.brain && state.brain.connected && !state.brain.wsConnected) {
-          state.brain.connectWs();
+          // The server may have gone to sleep while the app was in the background.
+          if (root.VelvetLuna && root.VelvetLuna.wakeServer && !(state.player && state.player.active)) {
+            connectBrain(state.brain.baseUrl);
+          } else {
+            state.brain.connectWs();
+          }
         }
         requestFrame();
       }
@@ -5390,9 +5395,35 @@
     });
   }
 
-  function connectBrain(url) {
+  // A platform that can wake a sleeping server gets this long to do it before the person is asked
+  // for an address. The packet is sent again now and then, in case the first was missed.
+  var WAKE_WAIT_MS = 90000;
+  var WAKE_RESEND_MS = 8000;
+  var WAKE_RETRY_MS = 1500;
+
+  function beginWake(url) {
+    var platform = root.VelvetLuna;
+    if (!platform || !platform.wakeServer || !url || !platform.wakeServer(url)) return null;
+    return { url: url, until: Date.now() + WAKE_WAIT_MS, sent: Date.now() };
+  }
+
+  // True when another attempt is scheduled for a server that may still be waking.
+  function retryWake(wake, connection) {
+    if (!wake || Date.now() >= wake.until) return false;
+    if (Date.now() - wake.sent >= WAKE_RESEND_MS) {
+      wake.sent = Date.now();
+      root.VelvetLuna.wakeServer(wake.url);
+    }
+    setTimeout(function () {
+      if (connection === state.connectionSeq) connectBrain(null, wake);
+    }, WAKE_RETRY_MS);
+    return true;
+  }
+
+  function connectBrain(url, wake) {
     var msgEl = $("setup-message");
-    if (msgEl) msgEl.textContent = "Connecting to Velvet Brain…";
+    if (!wake) wake = beginWake(url || state.brain.baseUrl);
+    if (msgEl && !(wake && wake.failed)) msgEl.textContent = "Connecting to Velvet Brain…";
     var brain = state.brain;
     var connection = ++state.connectionSeq;
     var targetChanged = !!url && root.VelvetBrain.normalizeBaseUrl(url) !== brain.baseUrl;
@@ -5423,6 +5454,7 @@
         }
         $("setup-overlay").hidden = true;
         $("setup-pair-row").hidden = true;
+        if (root.VelvetLuna && root.VelvetLuna.learnServer) root.VelvetLuna.learnServer(brain.baseUrl);
         return syncProfiles(null, targetChanged || previousBrain !== brain.brainId || brain.viewer.id == null, true)
           .then(function () {
             if (connection !== state.connectionSeq) return;
@@ -5436,6 +5468,13 @@
         state.profileBusy = false;
         syncRuntimeToCore();
         $("setup-overlay").hidden = false;
+        if (!(err && err.code === "IDENTITY_MISMATCH") && retryWake(wake, connection)) {
+          wake.failed = true;
+          if (msgEl) msgEl.textContent = "Waking your server… This can take up to a minute.";
+          return;
+        }
+        // It may be awake at a new address. Look once before asking.
+        if (wake && wake.failed) return discoverAndConnect();
         if (msgEl) {
           msgEl.textContent = (err && err.code === "IDENTITY_MISMATCH")
             ? "Brain identity changed — refusing to connect to an unverified host."

@@ -187,13 +187,59 @@ test("leaving the app pauses, and returning keeps the place even if the decoder 
   }
 });
 
-function platform(webapis, keys = []) {
+test("the wake packet, address lookup and broadcasts are right, and junk is refused", () => {
+  const { magicPacket, macFor, broadcasts } = require("../js/wake-service.js")._test;
+  const packet = magicPacket("B4:2E:99:8F:91:C7");
+  assert.equal(packet.toString("hex"), "ff".repeat(6) + "b42e998f91c7".repeat(16));
+  for (const bad of ["", null, "00:00:00:00:00:00", "ff:ff:ff:ff:ff:ff", "b4:2e:99"]) assert.equal(magicPacket(bad), null);
+  const table = "IP address       HW type     Flags       HW address            Mask     Device\n" +
+    "192.168.29.12    0x1         0x0         00:00:00:00:00:00     *        wlan0\n" +
+    "192.168.29.128   0x1         0x2         b4:2e:99:8f:91:c7     *        wlan0\n";
+  assert.equal(macFor(table, "192.168.29.128"), "b4:2e:99:8f:91:c7");
+  assert.equal(macFor(table, "192.168.29.12"), "", "incomplete entry");
+  assert.equal(macFor(table, "192.168.29.1"), "", "no prefix match");
+  assert.deepEqual(broadcasts({
+    lo: [{ internal: true, family: "IPv4", address: "127.0.0.1", netmask: "255.0.0.0" }],
+    wlan0: [{ family: "IPv4", address: "192.168.29.120", netmask: "255.255.255.0" }, { family: "IPv6", address: "fe80::1", netmask: "ffff::" }],
+    eth0: [{ family: 4, address: "10.1.18.7", netmask: "255.255.240.0" }],
+  }), ["255.255.255.255", "192.168.29.255", "10.1.31.255"]);
+});
+
+test("the app learns the server's address, then wakes only that server", () => {
+  const launched = [];
+  let deliver;
+  const { api, store } = platform(undefined, [], {
+    ApplicationControlData: function (key, value) { this.key = key; this.value = value; },
+    ApplicationControl: function (op, uri, mime, category, data) { this.data = data; },
+    application: {
+      getCurrentApplication: () => ({ appInfo: { packageId: "ReelRoomTV" } }),
+      launchAppControl: (control, id) => launched.push([id, Object.fromEntries(control.data.map(d => [d.key, d.value[0]]))]),
+    },
+    messageport: { requestLocalMessagePort: () => ({ addMessagePortListener: fn => { deliver = fn; } }) },
+  });
+  const url = "http://192.168.29.128:7420";
+  assert.equal(api.wakeServer(url), false, "nothing learned yet");
+  api.learnServer("http://velvet.local:7420");
+  assert.equal(launched.length, 0);
+  api.learnServer(url);
+  deliver([{ key: "ip", value: "192.168.29.128" }, { key: "mac", value: "b4:2e:99:8f:91:c7" }]);
+  assert.ok(store["velvet.tizen.wake"]);
+  assert.equal(api.wakeServer("http://192.168.29.189:7420"), false, "another server");
+  assert.equal(api.wakeServer(url), true);
+  assert.deepEqual(launched, [
+    ["ReelRoomTV.Wake", { action: "learn", ip: "192.168.29.128" }],
+    ["ReelRoomTV.Wake", { action: "wake", mac: "b4:2e:99:8f:91:c7" }],
+  ]);
+});
+
+function platform(webapis, keys = [], extraTizen = {}) {
   const store = {};
   const context = vm.createContext({
     webapis, module: { exports: {} }, setTimeout,
     tizen: {
       tvinputdevice: { registerKey(name) { if (name === "Info") throw new Error("unsupported"); keys.push(name); } },
       systeminfo: { getCapability: () => "7.0" },
+      ...extraTizen,
     },
     localStorage: { getItem: k => store[k] ?? null, setItem: (k, val) => { store[k] = val; } },
     document: { createElement: () => ({ canPlayType: () => "" }), activeElement: { blur() { store.blurred = true; } } },

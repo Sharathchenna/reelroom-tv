@@ -302,6 +302,7 @@ pub fn create_router(state: Arc<BrainState>) -> Router {
         ))
         // Outside every check: a 401, 403 or 404 on a plan or Watch Here path is private too.
         .layer(middleware::from_fn(private_route_headers))
+        .layer(middleware::from_fn(crate::keep_awake::on_request))
         // Spans record the path only (never query strings or capability tokens).
         .layer(
             TraceLayer::new_for_http().make_span_with(|request: &Request| {
@@ -5078,6 +5079,7 @@ async fn remote_socket(
             while let Some(message) = receiver.next().await {
                 match message {
                     Ok(Message::Text(text)) => {
+                        crate::keep_awake::touch();
                         match serde_json::from_str::<RemoteEvent>(&text) {
                             Ok(RemoteEvent::RegisterDevice { profile }) => {
                                 if state

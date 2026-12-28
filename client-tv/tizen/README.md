@@ -2,7 +2,7 @@
 
 A Samsung Tizen client for a [Velvet](https://github.com/getvelvet/velvet) Brain. It is an **unofficial** fork: not affiliated with, endorsed by or maintained by BREAD (`0xBreadguy`) or the Velvet project.
 
-**Status: not yet run on a real Samsung TV.** It is tested in Chromium against a real Brain with a strict stand-in for Samsung's video player. Expect problems on hardware.
+**Status: early.** It installs, connects and plays an H.264 film on one S90C (2023, Tizen 9). HDR, HEVC, soundbars and other models are untested.
 
 ## What you need
 
@@ -37,6 +37,14 @@ python3 scripts/build-tizen.py --build --sign <PROFILE> --tv <TV_IP>
 
 Leave out `--sign` and `--tv` to get only `client-tv/tizen/dist/Reelroom-unsigned.wgt`, which TVs refuse until it is signed. On first start, enter the Brain's address, such as `http://192.168.1.50:7420`.
 
+## Waking a sleeping server
+
+Opening the app wakes the Brain's computer, with nothing to set up in the app: after the first successful connection it remembers the computer's hardware address from the TV's own network table, and from then on sends a Wake-on-LAN packet at start and waits up to 90 seconds.
+
+- The Brain must be reached by IP address, on the same network, with the computer on a network cable.
+- Turn on Wake-on-LAN in the computer's BIOS and network adapter. Sleep is more dependable than shutdown.
+- On Windows the Brain keeps the computer awake while an app is open or playing, and lets it sleep about three minutes later.
+
 ## Limits
 
 - **No Dolby Vision.** No Samsung TV has it. Files with an HDR10 base layer play as HDR10; Profile 5 files show wrong colours.
@@ -55,6 +63,7 @@ Open `http://<brain>:7420/health` in the TV's browser. If that works but the app
 | File | Role |
 | --- | --- |
 | `js/avplay-video.js` | Makes Samsung's AVPlay behave like the `<video>` element the shared player expects |
+| `js/wake-service.js` | Node background service that sends the wake packet, which a web page cannot |
 | `js/platform.js` | Remote keys, TV capabilities, network, screen saver and exit; the counterpart of `luna.js` |
 | `tizen.css`, `config.xml`, `icon.svg` | Transparent video layer, package manifest, own branding |
 

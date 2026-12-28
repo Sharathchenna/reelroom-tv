@@ -15,6 +15,7 @@ pub(crate) mod fs_acl;
 pub mod household;
 pub mod http;
 mod identity;
+mod keep_awake;
 pub(crate) mod lan;
 pub mod lan_ignition;
 pub mod lenses;

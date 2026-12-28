@@ -6,6 +6,8 @@
 
   var STORAGE_DEVICE_ID = "velvet.tizen.device_id";
   var STORAGE_AUDIO_OVERRIDE = "velvet.tizen.audio_override";
+  var STORAGE_WAKE = "velvet.tizen.wake";
+  var wakePort = null;
 
   // Samsung remote codes -> the codes the shared shell already handles.
   var KEYS = {
@@ -164,6 +166,56 @@
     });
   }
 
+  // ---------------- Waking the server ----------------
+  function ipv4Of(url) {
+    var m = /^https?:\/\/(\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?(?:\/|$)/i.exec(String(url || ""));
+    return m ? m[1] : "";
+  }
+
+  function askWakeService(fields) {
+    attempt(function () {
+      var data = Object.keys(fields).map(function (key) {
+        return new global.tizen.ApplicationControlData(key, [fields[key]]);
+      });
+      var id = global.tizen.application.getCurrentApplication().appInfo.packageId + ".Wake";
+      global.tizen.application.launchAppControl(
+        new global.tizen.ApplicationControl("http://tizen.org/appcontrol/operation/pick", null, null, null, data),
+        id, function () {}, function () {});
+    });
+  }
+
+  function savedWake() {
+    return attempt(function () { return JSON.parse(localStorage.getItem(STORAGE_WAKE)); }, null) || {};
+  }
+
+  // After a connection the server's address is in the TV's own network table. Remember it.
+  function learnServer(url) {
+    var ip = ipv4Of(url);
+    if (!ip) return;
+    if (!wakePort) {
+      wakePort = attempt(function () {
+        var port = global.tizen.messageport.requestLocalMessagePort("REELROOM_WAKE");
+        port.addMessagePortListener(function (items) {
+          var got = {};
+          for (var i = 0; i < items.length; i++) got[items[i].key] = items[i].value;
+          if (got.ip && got.mac) {
+            attempt(function () { localStorage.setItem(STORAGE_WAKE, JSON.stringify({ ip: got.ip, mac: got.mac })); });
+          }
+        });
+        return port;
+      }, null);
+    }
+    askWakeService({ action: "learn", ip: ip });
+  }
+
+  // True when a wake packet is on its way, so the shell knows waiting may help.
+  function wakeServer(url) {
+    var saved = savedWake();
+    if (!saved.mac || saved.ip !== ipv4Of(url)) return false;
+    askWakeService({ action: "wake", mac: saved.mac });
+    return true;
+  }
+
   registerKeys();
 
   var exported = {
@@ -176,6 +228,8 @@
     keepScreenOn: keepScreenOn,
     keyCode: keyCode,
     bootFlags: 4,
+    learnServer: learnServer,
+    wakeServer: wakeServer,
     createVideo: function (container) { return new global.VelvetAvPlayVideo(container); }
   };
   if (typeof module !== "undefined" && module.exports) module.exports = exported;

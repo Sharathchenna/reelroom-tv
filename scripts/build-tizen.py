@@ -89,7 +89,7 @@ def stage():
         shutil.copytree(SHELL / folder, APP / folder)
     for name in ("abi_layout", "core-host", "brain", "captions", "nav-sounds", "player"):
         shutil.copy2(SHELL / f"js/{name}.js", APP / f"js/{name}.js")
-    for name in ("avplay-video", "platform"):
+    for name in ("avplay-video", "platform", "wake-service"):
         shutil.copy2(TIZEN / f"js/{name}.js", APP / f"js/{name}.js")
     shutil.copy2(SHELL / "styles.css", APP / "styles.css")
     for name in ("tizen.css", "config.xml", "icon.png"):

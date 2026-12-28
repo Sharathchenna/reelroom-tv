@@ -2,7 +2,7 @@
 
 > **This project is unofficial.** It is not affiliated with, endorsed by or maintained by BREAD (`0xBreadguy`) or the Velvet project. It is an unofficial fork of the [Velvet source code](https://github.com/getvelvet/velvet) that adds a Samsung Tizen TV client. For the official app, go to [getvelvet.tv](https://getvelvet.tv).
 >
-> **[Samsung TV setup and current status](client-tv/tizen/README.md)** · Not yet run on a real Samsung TV.
+> **[Samsung TV setup and current status](client-tv/tizen/README.md)** · Early: tested on one S90C.
 >
 > Everything below is the upstream README. Its installers and releases are the official ones and do **not** include Samsung support.
 
