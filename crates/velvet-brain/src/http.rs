@@ -409,6 +409,10 @@ fn ws_origin_allowed(headers: &HeaderMap, extra: &[String]) -> bool {
 /// [`configured_origins`] so admin/setup origin checks never trust packaged TV origins.
 pub const PACKAGED_TV_ORIGINS: &[&str] = &["file://tv.getvelvet-webos"];
 
+/// The origin every packaged Samsung Tizen web app sends. It names no app, so it is
+/// trusted only when `brain.allow_tizen_tv` is on, and only on the TV API and `/ws/remote`.
+const TIZEN_TV_ORIGIN: &str = "file://";
+
 fn configured_origins(state: &BrainState) -> Vec<String> {
     let tailscale_name = state.tailscale_name_url();
     [
@@ -427,6 +431,12 @@ pub(crate) fn tv_api_origins(state: &BrainState) -> Vec<String> {
     configured_origins(state)
         .into_iter()
         .chain(PACKAGED_TV_ORIGINS.iter().map(|s| (*s).to_owned()))
+        .chain(
+            state
+                .config
+                .allow_tizen_tv
+                .then(|| TIZEN_TV_ORIGIN.to_owned()),
+        )
         .collect()
 }
 
@@ -10975,6 +10985,92 @@ mod tests {
         );
 
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn tizen_file_origin_is_opt_in_and_never_reaches_admin() {
+        for enabled in [false, true] {
+            let (base, state, dir) = test_server_with(|c| {
+                c.require_auth = true;
+                c.allow_tizen_tv = enabled;
+            })
+            .await;
+            let client = reqwest::Client::new();
+            let preflight = |origin: &'static str| {
+                client
+                    .request(Method::OPTIONS, format!("{base}/api/v1/home"))
+                    .header("Origin", origin)
+                    .header("Access-Control-Request-Method", "GET")
+                    .header(
+                        "Access-Control-Request-Headers",
+                        "authorization,x-velvet-device,x-velvet-profile",
+                    )
+                    .send()
+            };
+            let allowed = |res: &reqwest::Response| {
+                res.headers()
+                    .get("access-control-allow-origin")
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_owned)
+            };
+            let res = preflight("file://").await.unwrap();
+            assert_eq!(allowed(&res), enabled.then(|| "file://".to_owned()));
+            // `null` is what sandboxed frames on any website send. Never trust it.
+            for bad in ["null", "file://other.app", "https://evil.example"] {
+                assert_eq!(allowed(&preflight(bad).await.unwrap()), None, "{bad}");
+            }
+
+            let code = crate::identity::load_tv_pair_code(&dir).unwrap();
+            let token = state
+                .exchange_pairing(
+                    IpAddr::from([127, 0, 0, 1]),
+                    &code,
+                    "Samsung TV",
+                    EnrolledRole::Tv("tizen-tv".into()),
+                )
+                .await
+                .unwrap();
+            let pairing: serde_json::Value = client
+                .get(format!("{base}/api/v1/pairing"))
+                .bearer_auth(&token)
+                .header("Origin", "file://")
+                .send()
+                .await
+                .unwrap()
+                .json()
+                .await
+                .unwrap();
+            assert_eq!(pairing["pair_code"].as_str(), Some(""));
+            let diagnostics = client
+                .get(format!("{base}/api/v1/diagnostics"))
+                .bearer_auth(&token)
+                .header("Origin", "file://")
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(diagnostics.status(), StatusCode::FORBIDDEN);
+
+            let upgrade = client
+                .get(format!("{base}/ws/remote"))
+                .header("Connection", "Upgrade")
+                .header("Upgrade", "websocket")
+                .header("Sec-WebSocket-Version", "13")
+                .header("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")
+                .header("Origin", "file://")
+                .send()
+                .await
+                .unwrap();
+            // Trusted origin still needs a ticket under require_auth.
+            assert_eq!(
+                upgrade.status(),
+                if enabled {
+                    StatusCode::UNAUTHORIZED
+                } else {
+                    StatusCode::FORBIDDEN
+                }
+            );
+            let _ = std::fs::remove_dir_all(dir);
+        }
     }
 
     #[tokio::test]

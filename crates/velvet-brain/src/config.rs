@@ -46,6 +46,10 @@ pub struct BrainConfig {
     /// every API/WS route except health and pairing. Off by default so
     /// existing Fire TV / LAN web-remote setups keep working.
     pub require_auth: bool,
+    /// Trust `Origin: file://` on the TV API and `/ws/remote`. Samsung Tizen gives every
+    /// packaged app that same origin, so it cannot be pinned to one app. Off by default;
+    /// `null` stays refused, and admin/setup origin checks never read this.
+    pub allow_tizen_tv: bool,
     /// Override automatic mDNS advertisement on non-loopback listeners.
     pub enable_mdns: Option<bool>,
     /// Run the bundled public scraper plugins (`[scrapers] builtin`).
@@ -88,6 +92,7 @@ impl Default for BrainConfig {
             prewarm_artwork: true,
             secrets_path: PathBuf::from("./secrets.toml"),
             require_auth: false,
+            allow_tizen_tv: false,
             enable_mdns: None,
             builtin_scrapers: true,
             segments_online: true,
@@ -876,6 +881,7 @@ struct BrainSection {
     enable_web_remote: Option<bool>,
     enable_mdns: Option<bool>,
     require_auth: Option<bool>,
+    allow_tizen_tv: Option<bool>,
     lan_url: Option<String>,
     tailscale_url: Option<String>,
     web_remote_dir: Option<PathBuf>,
@@ -991,6 +997,9 @@ fn apply_brain_file(config: &mut BrainConfig, file: FileConfig) -> Result<()> {
     }
     if let Some(v) = b.require_auth {
         config.require_auth = v;
+    }
+    if let Some(v) = b.allow_tizen_tv {
+        config.allow_tizen_tv = v;
     }
     if let Some(v) = b.lan_url {
         config.lan_url = non_empty(v);
@@ -1266,6 +1275,9 @@ fn apply_brain_env(config: &mut BrainConfig) -> Result<()> {
     }
     if let Some(v) = env_bool("VELVET_REQUIRE_AUTH") {
         config.require_auth = v;
+    }
+    if let Some(v) = env_bool("VELVET_ALLOW_TIZEN_TV") {
+        config.allow_tizen_tv = v;
     }
     if let Some(v) = env_string("VELVET_LAN_URL") {
         config.lan_url = Some(v);

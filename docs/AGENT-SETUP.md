@@ -266,6 +266,7 @@ whole effective config. Useful keys:
 | `brain.lan_url` | `http://192.168.1.50:7420` |
 | `brain.tailscale_url` | `http://brain.tailnet.ts.net:7420` |
 | `brain.require_auth` | `true` (Bearer token on control routes once clients are paired) |
+| `brain.allow_tizen_tv` | `true` (needed by the Samsung Tizen client; trusts `Origin: file://` on the TV API). Restart the brain to apply. |
 | `brain.enable_web_remote` | `true` |
 | `brain.update_check` | `true` (periodic background GitHub Releases check, zero telemetry; disable with `false` or `VELVET_NO_UPDATE_CHECK=1`) |
 | `catalog.warm_interval_mins` | `30` |
