@@ -120,6 +120,18 @@ test "ABI v3 keeps the original regions and appends the household zone" {
     }
 }
 
+test "the Tizen flag keeps webOS behaviour and never claims to be the official or LG app" {
+    const core = try abi.WasmCore.init(t.allocator, 2 | 4);
+    defer core.deinit();
+    try t.expect(core.state.platform_webos and core.state.platform_tizen);
+    core.state.settings_tab = .system;
+    core.state.screen_mode = .settings;
+    const settings = payload(core.snapshot(bit(.settings)));
+    try t.expect(std.mem.find(u8, settings, "About Reelroom") != null);
+    try t.expect(std.mem.find(u8, settings, "About Velvet") == null);
+    try t.expect(std.mem.find(u8, settings, "LG") == null);
+}
+
 test "webOS personal snapshots expose the active controls and invalidate every old viewer region" {
     const core = try abi.WasmCore.init(t.allocator, 3);
     defer core.deinit();

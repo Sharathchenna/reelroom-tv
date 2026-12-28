@@ -22,6 +22,19 @@ const title = process.argv[2] || "Night Harbor";
 const shots = process.env.SCREENSHOTS;
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".png": "image/png", ".woff2": "font/woff2", ".wav": "audio/wav" };
 
+// A Brain without catalog plugins only lists what was started, so start the film there.
+const RESUME = 60, LENGTH = 240;
+const found = (await (await fetch(brain + "/api/v1/search?q=" + encodeURIComponent(title))).json())[0];
+assert.ok(found, "the Brain does not know this film: " + title);
+const seeded = await fetch(brain + "/api/v1/progress", {
+  method: "POST", headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    media_id: found.id, kind: "movie", title: found.title, season: null, episode: null, position_secs: RESUME,
+    duration_secs: LENGTH, percent: 100 * RESUME / LENGTH, watched: false, last_played: new Date().toISOString(),
+  }),
+});
+assert.ok(seeded.ok, "could not seed progress: " + await seeded.text());
+
 const server = http.createServer((req, res) => {
   const file = path.join(app, path.normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)));
   if (!file.startsWith(app) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return res.writeHead(404).end();
@@ -36,6 +49,7 @@ const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
 const problems = [];
 page.on("pageerror", err => problems.push(String(err)));
 page.on("console", msg => { if (msg.type() === "error") problems.push(msg.text() + " " + (msg.location().url || "")); });
+if (process.env.DEBUG) page.on("response", r => { if (r.url().startsWith(brain)) { console.log(r.status(), r.request().method(), r.url().slice(brain.length)); } });
 await page.addInitScript({ path: path.join(here, "fake-avplay.js") });
 await page.addInitScript(() => {
   window.__avplay = new window.FakeAvPlay({
@@ -55,6 +69,13 @@ await page.addInitScript(() => {
     tvinputdevice: { registerKey() {} }, systeminfo: { getCapability: () => "7.0" },
     application: { getCurrentApplication: () => ({ exit: () => { window.__exited += 1; } }) },
   };
+});
+
+let registered = null;
+page.on("response", r => {
+  if (r.request().method() === "POST" && r.url().endsWith("/devices/register")) {
+    registered = { status: r.status(), name: r.request().postDataJSON().name };
+  }
 });
 
 const shot = async name => { if (shots) await page.screenshot({ path: path.join(shots, name + ".png") }); };
@@ -93,8 +114,7 @@ try {
   await page.waitForTimeout(800);
   await shot("2-home");
 
-  const devices = await (await fetch(brain + "/api/v1/devices")).json();
-  assert.ok(JSON.stringify(devices).includes("Samsung QE55TEST"), "Brain did not register the TV");
+  assert.deepEqual(registered, { status: 200, name: "Samsung QE55TEST" }, "the Brain did not register the TV");
 
   // Walk the wall until the film is in focus, then open Details with a long OK and play it.
   const focused = () => page.evaluate(() => document.querySelector("#hero-title").textContent);
@@ -110,17 +130,35 @@ try {
   await press(OK);
   await until(() => window.__avplay.state === "PLAYING", null, "AVPlay playing");
   assert.ok((await av("url")).startsWith("http"), "stream URL");
+  if (process.env.DEBUG) console.log("seek", await av("lastSeek"), "now", await page.evaluate(() => window.__avplay.getCurrentTime()), await page.evaluate(() => window.__avplay.log.join(" ")));
+  assert.ok(await av("lastSeek") >= RESUME * 1000 - 5000, "did not resume: " + await av("lastSeek"));
   const res = await fetch(await av("url"), { headers: { Range: "bytes=0-3" } });
   assert.equal(Buffer.from(await res.arrayBuffer()).toString("hex"), "1a45dfa3", "stream is not the MKV");
   assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor), "rgba(0, 0, 0, 0)");
   assert.equal(await page.evaluate(() => document.querySelector(".avplay-object").hidden), false);
 
+  await until(() => window.__avplay.audio.index === 2, null, "English audio chosen over the Japanese default");
+  // OK pauses and opens the player bar. Turn subtitles on from there.
+  await press(OK);
+  await until(() => window.__avplay.state === "PAUSED", null, "OK pauses");
+  await press(DOWN);
+  await press(RIGHT);
+  await page.waitForTimeout(400);
+  await press(OK);
+  await page.waitForTimeout(600);
+  await shot("4-subtitles");
+  await press(DOWN);
+  await press(OK);
   await until(() => /Hello from the harbor/.test(document.querySelector("#captions-layer").textContent), null, "subtitles");
-  await shot("4-playing");
+  await press(RETURN);
+  await press(PLAY_PAUSE);
+  await until(() => window.__avplay.state === "PLAYING", null, "resume");
+  await page.waitForTimeout(500);
+  await shot("5-playing");
   await press(PLAY_PAUSE);
   await until(() => window.__avplay.state === "PAUSED", null, "pause");
   await press(PLAY_PAUSE);
-  await until(() => window.__avplay.state === "PLAYING", null, "resume");
+  await until(() => window.__avplay.state === "PLAYING", null, "play");
 
   // A phone remote seek goes through the same path.
   const id = await page.evaluate(() => localStorage.getItem("velvet.tizen.device_id"));
@@ -132,7 +170,7 @@ try {
   await until(() => window.__avplay.state === "NONE", null, "stop closes AVPlay");
   await until(() => !document.documentElement.classList.contains("avplay-on"), null, "page opaque again");
   await page.waitForTimeout(800);
-  await shot("5-after");
+  await shot("6-after");
 
   assert.ok(id.startsWith("tizen-qe55test-"));
   for (let i = 0; i < 12 && !(await page.evaluate(() => window.__exited)); i++) {
