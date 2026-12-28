@@ -1281,7 +1281,7 @@ fn writeSettingSpec(w: anytype, first: *bool, label: []const u8, value: []const 
 
 fn writeSettingsInspector(s: *const AppState, row: types.SettingsRowId, w: anytype) !void {
     var eyebrow: []const u8 = "SETTINGS";
-    var title: []const u8 = settingsRowLabel(row);
+    var title: []const u8 = settingsRowLabel(s, row);
     var desc: []const u8 = "";
     var footer: []const u8 = "";
     var show_sub_preview = false;
@@ -1496,12 +1496,18 @@ fn writeSettingsInspector(s: *const AppState, row: types.SettingsRowId, w: anyty
             eyebrow = "THIS TV";
             title = "Device & codecs";
             desc = "Hardware profile reported to your Velvet Brain for direct-play stream ranking.";
-            footer = "Probed live from LG webOS Luna services and Starfish codec support.";
+            footer = if (s.platform_tizen)
+                "Read from Samsung product APIs and this TV's browser codec support."
+            else
+                "Probed live from LG webOS Luna services and Starfish codec support.";
         },
         .about_velvet => {
             eyebrow = "THIS TV";
-            title = "About Velvet";
-            desc = "Zero-transcode living-room cinema for LG webOS, driven by the shared Velvet Zig core.";
+            title = settingsRowLabel(s, row);
+            desc = if (s.platform_tizen)
+                "An unofficial Samsung TV client built from the open-source Velvet code. Not affiliated with or endorsed by the Velvet project."
+            else
+                "Zero-transcode living-room cinema for LG webOS, driven by the shared Velvet Zig core.";
             footer = if (s.brain_update.notice() != null)
                 "A newer Velvet Brain release is available. Run `velvet-brain update` on the Brain host."
             else
@@ -1805,7 +1811,7 @@ fn writeSettings(s: *const AppState, w: anytype) !void {
         try w.writeAll("{\"id\":");
         try jstr(w, @tagName(row));
         try w.writeAll(",\"label\":");
-        try jstr(w, settingsRowLabel(row));
+        try jstr(w, settingsRowLabel(s, row));
         try w.writeAll(",\"group\":");
         try jopt(w, row.groupHeader());
         try w.writeAll(",\"kind\":");
@@ -1831,7 +1837,7 @@ fn writeSettings(s: *const AppState, w: anytype) !void {
     try w.writeAll("}}");
 }
 
-fn settingsRowLabel(row: types.SettingsRowId) []const u8 {
+fn settingsRowLabel(s: *const AppState, row: types.SettingsRowId) []const u8 {
     return switch (row) {
         .audio_output => "Audio output",
         .volume_leveling => "Volume leveling",
@@ -1867,7 +1873,7 @@ fn settingsRowLabel(row: types.SettingsRowId) []const u8 {
         .blur_unwatched => "Blur unwatched episodes",
         .wrestling_section => "Wrestling",
         .device_codecs => "Device & codecs",
-        .about_velvet => "About Velvet",
+        .about_velvet => if (s.platform_tizen) "About Reelroom" else "About Velvet",
         .clear_cache => "Clear local cache",
         .reset_settings => "Reset settings",
     };

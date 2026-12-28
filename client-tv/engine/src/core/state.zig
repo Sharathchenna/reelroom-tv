@@ -1249,6 +1249,8 @@ pub const AppState = struct {
 
     // Settings values (hydrated from Android SharedPreferences via `nativeSetSettingsJson`)
     platform_webos: bool = false,
+    /// Set with `platform_webos`: same shell and rows, Samsung wording.
+    platform_tizen: bool = false,
     audio_output: types.AudioOutputSetting = .auto,
     volume_leveling_enabled: bool = false,
     match_frame_rate: bool = false,

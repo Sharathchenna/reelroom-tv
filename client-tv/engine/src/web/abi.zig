@@ -71,6 +71,7 @@ pub const WasmCore = struct {
         };
         if ((flags & 1) != 0) self.state.reduced_motion = true;
         if ((flags & 2) != 0) self.state.platform_webos = true;
+        if ((flags & 4) != 0) self.state.platform_tizen = true;
         self.frame.syncFromState(&self.state);
         _ = self.snapshots.refresh(&self.state, &self.frame, ALL_REGIONS);
         self.dirty_mask = 0;

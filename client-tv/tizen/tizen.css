@@ -1,0 +1,30 @@
+/* Samsung additions, loaded after the shared webOS stylesheet. */
+
+/* The video plane sits below the page, so every layer above it must be see-through. */
+html.avplay-on,
+html.avplay-on body {
+  background: transparent;
+}
+
+.avplay-object {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1920px;
+  height: 1080px;
+  z-index: 0;
+}
+
+.avplay-object[hidden] {
+  display: none;
+}
+
+.reelroom-wordmark {
+  display: inline-block;
+  height: 38px;
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 38px;
+  color: var(--ink);
+}

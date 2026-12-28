@@ -15,6 +15,12 @@
 
   var FLAG_REDUCED_MOTION = 1;
   var FLAG_WEBOS_PLATFORM = 2;
+
+  // Other TV platforms reuse this shell through the same hooks as luna.js. They may translate
+  // remote keys, supply their own <video> stand-in and add core boot flags.
+  function keyCodeOf(ev) {
+    return root.VelvetLuna && root.VelvetLuna.keyCode ? root.VelvetLuna.keyCode(ev) : ev.keyCode;
+  }
   var APP_VERSION = "0.2.0";
 
   var elCache = {};
@@ -4646,7 +4652,7 @@
   }
 
   function handleSetupKey(ev) {
-    var kc = ev.keyCode;
+    var kc = keyCodeOf(ev);
     if (kc === 461 || kc === 27) {
       ev.preventDefault();
       if (root.VelvetLuna && root.VelvetLuna.platformBack) root.VelvetLuna.platformBack();
@@ -4676,7 +4682,7 @@
     var PK = ABI.PointerKind;
 
     document.addEventListener("keydown", function (ev) {
-      var kc = ev.keyCode;
+      var kc = keyCodeOf(ev);
       var rep = !!ev.repeat;
 
       if (!$("setup-overlay").hidden) {
@@ -4811,7 +4817,7 @@
     });
 
     document.addEventListener("keyup", function (ev) {
-      if (ev.keyCode === 13 && state.okHoldTimer) {
+      if (keyCodeOf(ev) === 13 && state.okHoldTimer) {
         clearTimeout(state.okHoldTimer);
         state.okHoldTimer = 0;
         if (!state.okHoldFired && Date.now() - state.lastClickMs >= 140) {
@@ -5660,7 +5666,8 @@
 
     var tvPrefs = loadLocalTvPrefs();
     applyPosterSize(tvPrefs.poster_size || "regular");
-    var bootFlags = (tvPrefs.reduced_motion ? FLAG_REDUCED_MOTION : 0) | FLAG_WEBOS_PLATFORM;
+    var bootFlags = (tvPrefs.reduced_motion ? FLAG_REDUCED_MOTION : 0) | FLAG_WEBOS_PLATFORM |
+      (root.VelvetLuna && root.VelvetLuna.bootFlags || 0);
 
     var hwPromise = root.VelvetLuna && root.VelvetLuna.probeHardware
       ? root.VelvetLuna.probeHardware().catch(function () { return null; })
@@ -5685,8 +5692,10 @@
       };
       state.hwMeta = hw ? hw.meta : null;
 
+      var videoEl = $("starfish-video");
+      if (root.VelvetLuna && root.VelvetLuna.createVideo) videoEl = root.VelvetLuna.createVideo(videoEl);
       state.player = new StarfishPlayer({
-        video: $("starfish-video"),
+        video: videoEl,
         brain: brain,
         core: core,
         captions: captions,
@@ -5695,7 +5704,7 @@
           if (st.yielded) showToast("Playback moved to another device");
           if (st.active !== undefined) {
             document.body.classList.toggle("playing", !!st.active);
-            $("starfish-video").hidden = !st.active;
+            videoEl.hidden = !st.active;
           }
           if (st.buffering !== undefined) {
             updatePlaybackQueueFlag({ buffering: !!st.buffering });

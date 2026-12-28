@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="423" viewBox="0 0 512 423">
+  <rect width="512" height="423" fill="#16323b"/>
+  <rect x="136" y="70" width="240" height="190" rx="14" fill="none" stroke="#f3c969" stroke-width="16"/>
+  <circle cx="256" cy="165" r="56" fill="#f3c969"/>
+  <circle cx="256" cy="165" r="11" fill="#16323b"/>
+  <circle cx="256" cy="135" r="12" fill="#16323b"/>
+  <circle cx="284.5" cy="155.700" r="12" fill="#16323b"/>
+  <circle cx="273.600" cy="189.300" r="12" fill="#16323b"/>
+  <circle cx="238.400" cy="189.300" r="12" fill="#16323b"/>
+  <circle cx="227.500" cy="155.700" r="12" fill="#16323b"/>
+  <text x="256" y="348" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="58" font-weight="700" fill="#f4efe4">reelroom</text>
+</svg>

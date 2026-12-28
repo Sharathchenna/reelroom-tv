@@ -1,10 +1,12 @@
-<h1>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/velvet-lockup-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="assets/brand/velvet-lockup-light.svg">
-    <img alt="Velvet" src="assets/brand/velvet-lockup-light.svg" width="260">
-  </picture>
-</h1>
+# Reelroom: an unofficial Samsung TV fork
+
+> **This project is unofficial.** It is not affiliated with, endorsed by or maintained by BREAD (`0xBreadguy`) or the Velvet project. It is an unofficial fork of the [Velvet source code](https://github.com/getvelvet/velvet) that adds a Samsung Tizen TV client. For the official app, go to [getvelvet.tv](https://getvelvet.tv).
+>
+> **[Samsung TV setup and current status](client-tv/tizen/README.md)** · Not yet run on a real Samsung TV.
+>
+> Everything below is the upstream README. Its installers and releases are the official ones and do **not** include Samsung support.
+
+---
 
 [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-5C1420.svg)](LICENSE)
 [![Protocol & WIT: MIT](https://img.shields.io/badge/protocol%20%26%20WIT-MIT-5C1420.svg)](docs/legal/LICENSE-MIT)
